@@ -537,7 +537,7 @@ int scr_set_action_num(int sid, int value)
 }
 
 // 0x491E68
-Program* loadProgram(const char* name)
+Program* loadProgram(const char* name, int localVarCount)
 {
     char path[COMPAT_MAX_PATH];
 
@@ -546,7 +546,7 @@ Program* loadProgram(const char* name)
     strcat(path, name);
     strcat(path, ".int");
 
-    return allocateProgram(path);
+    return allocateProgram(path, localVarCount);
 }
 
 // 0x491F20
@@ -1091,7 +1091,7 @@ int exec_script_proc(int sid, int action)
             *pch = '\0';
         }
 
-        script->program = loadProgram(name);
+        script->program = loadProgram(name, script->scr_num_local_vars);
         if (script->program == NULL) {
             debug_printf("\nError: exec_script_proc: script load failed!");
             ntg_log(NTG_LOG_ERR, "script", "load failed: %s.int (scripts.lst line %d), action %d", name, script->scr_script_idx + 1, action);

@@ -425,22 +425,26 @@ void interpretFreeProgram(Program* program)
     myfree(program, __FILE__, __LINE__); // "..\int\INTRPRET.C", 377
 }
 
-// nettoge.com: the stock Adytum dog reuses Dogmeat's recruitment flag.
-// Keep its two reads and two writes in the dog's own saved local variable 0.
-// The stock script reserves four local variables and uses none of them.
-static void fixStockAdytumDog(const char* path, unsigned char* data, size_t size)
+static bool matchesStockProgram(const char* path, unsigned char* data, size_t size,
+    const char* expectedName, size_t expectedSize, unsigned int expectedChecksum)
 {
-    if (size != 902) return;
+    if (size != expectedSize) return false;
     char name[COMPAT_MAX_FNAME];
     char ext[COMPAT_MAX_EXT];
     compat_splitpath(path, NULL, NULL, name, ext);
-    if (compat_stricmp(name, "dog2") != 0 || compat_stricmp(ext, ".int") != 0) return;
+    if (compat_stricmp(name, expectedName) != 0 || compat_stricmp(ext, ".int") != 0) return false;
 
     unsigned int checksum = 2166136261u;
     for (size_t index = 0; index < size; ++index) {
         checksum = (checksum ^ data[index]) * 16777619u;
     }
-    if (checksum != 0x96dba2b1u) return; // A different mod owns this script.
+    return checksum == expectedChecksum;
+}
+
+// The stock Adytum dog has its own saved local slot 0 for the recruitment flag.
+static void fixStockAdytumDog(const char* path, unsigned char* data, size_t size)
+{
+    if (!matchesStockProgram(path, data, size, "dog2", 902, 0x96dba2b1u)) return;
 
     const int reads[] = { 424, 702 };
     for (int offset : reads) {
@@ -454,8 +458,32 @@ static void fixStockAdytumDog(const char* path, unsigned char* data, size_t size
     }
 }
 
+// The stock Junktown raider forgets the conversation on load. Redirect the
+// five integer flags for hostility, first contact, proximity, bargaining and
+// the Sneak hint to reserved actor locals. Reaction uses slots 0..3.
+static void fixStockHostageNegotiation(const char* path, unsigned char* data, size_t size, int localVarCount)
+{
+    if (localVarCount < 12 || !matchesStockProgram(path, data, size, "jtraider", 11086, 0x8a77121du)) return;
+
+    const int reads[] = { 3320, 3404, 3502, 3562, 4412, 4518, 4694 };
+    for (int offset : reads) {
+        storeLong(4 + fetchLong(data, offset - 4), data, offset - 4);
+        storeWord(0x80C1, data, offset); // local_var
+    }
+    const int writes[] = { 3366, 3420, 3434, 3534, 4320, 4334, 4348, 5110, 5216,
+        5586, 5826, 5906, 6304, 6662, 7040, 7106, 7292, 9312, 9406 };
+    for (int offset : writes) {
+        // VM stores push the value first. set_local_var takes the slot first.
+        int value = fetchLong(data, offset - 10);
+        int slot = 4 + fetchLong(data, offset - 4);
+        storeLong(slot, data, offset - 10);
+        storeLong(value, data, offset - 4);
+        storeWord(0x80C2, data, offset);
+    }
+}
+
 // 0x45BA44
-Program* allocateProgram(const char* path)
+Program* allocateProgram(const char* path, int localVarCount)
 {
     DB_FILE* stream = db_fopen(path, "rb");
     if (stream == NULL) {
@@ -472,6 +500,7 @@ Program* allocateProgram(const char* path)
     db_fclose(stream);
     if (bytesRead == static_cast<size_t>(fileSize)) {
         fixStockAdytumDog(path, data, bytesRead);
+        fixStockHostageNegotiation(path, data, bytesRead, localVarCount);
     }
 
     Program* program = (Program*)mymalloc(sizeof(Program), __FILE__, __LINE__); // ..\int\INTRPRET.C, 402

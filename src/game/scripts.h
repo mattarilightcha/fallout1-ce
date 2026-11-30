@@ -148,7 +148,7 @@ Object* scr_find_obj_from_program(Program* program);
 int scr_set_objs(int sid, Object* source, Object* target);
 void scr_set_ext_param(int a1, int a2);
 int scr_set_action_num(int sid, int a2);
-Program* loadProgram(const char* name);
+Program* loadProgram(const char* name, int localVarCount = 0);
 void scrSetQueueTestVals(Object* a1, int a2);
 int scrQueueRemoveFixed(Object* obj, void* data);
 int script_q_add(int sid, int delay, int param);

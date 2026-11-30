@@ -1014,6 +1014,11 @@ int map_load_file(DB_FILE* stream, const char* fileName)
         }
 
         if ((map_data.flags & 1) == 0) {
+            // Older saves outside the farm may retain a count after discarding the map.
+            // A fresh farm registers each of its raiders as their scripts initialize.
+            if (map_data.field_34 == MAP_HUBMIS1 && game_get_global_var(GVAR_DESTROY_MASTER_3) == 1) {
+                game_set_global_var(GVAR_WATER_CHIP_12, 0);
+            }
             char path[COMPAT_MAX_PATH];
             snprintf(path, sizeof(path), "maps\\%s", map_data.name);
 
@@ -1495,7 +1500,9 @@ int map_save_in_game(bool a1)
 
     char name[16];
 
-    if (a1 && !YesWriteIndex(map_get_index_number(), map_elevation)) {
+    // The farm is a quest location even though it has no Pip-Boy automap entry.
+    int mapIndex = map_get_index_number();
+    if (a1 && mapIndex != MAP_HUBMIS1 && !YesWriteIndex(mapIndex, map_elevation)) {
         debug_printf("\nNot saving RANDOM encounter map.");
 
         strcpy(name, map_data.name);

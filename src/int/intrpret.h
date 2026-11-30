@@ -188,7 +188,7 @@ void interpretOutputFunc(InterpretOutputFunc* func);
 int interpretOutput(const char* format, ...);
 void interpretError(const char* format, ...);
 void interpretFreeProgram(Program* program);
-Program* allocateProgram(const char* path);
+Program* allocateProgram(const char* path, int localVarCount = 0);
 char* interpretGetString(Program* program, opcode_t opcode, int offset);
 char* interpretGetName(Program* program, int offset);
 int interpretAddString(Program* program, char* string);

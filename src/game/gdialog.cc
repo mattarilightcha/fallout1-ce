@@ -1120,6 +1120,22 @@ int gDialogGo()
         return 0;
     }
 
+    // Irwin uses global 307 for his farm: 1 means raiders remain, 2 means cleared.
+    // Reuse his original trip only when the script offers the two stock report options.
+    if (dialogBlock.replyMessageId == 112 && gdNumOptions == 2
+        && dialogBlock.program != nullptr
+        && compat_stricmp(dialogBlock.program->name, "scripts\\irwin.int") == 0
+        && game_get_global_var(GVAR_DESTROY_MASTER_3) == 1) {
+        int first = dialogBlock.options[0].messageId;
+        int second = dialogBlock.options[1].messageId;
+        if ((first == 113 && second == 114) || (first == 120 && second == 121)) {
+            int tripProc = interpretFindProcedure(dialogBlock.program, "IrwinAccept");
+            if (tripProc > 0) {
+                gDialogOptionProc(dialogBlock.replyMessageListId, 107, tripProc, GAME_DIALOG_REACTION_NEUTRAL);
+            }
+        }
+    }
+
     int rc = 0;
 
     if (gdNumOptions < 1) {

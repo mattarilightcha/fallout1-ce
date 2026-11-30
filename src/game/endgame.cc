@@ -188,11 +188,9 @@ void endgame_slideshow()
     int v1;
 
     if (endgame_init() != -1) {
-        if (game_get_global_var(GVAR_VATS_STATUS)) {
-            endgame_pan_desert(1, "nar_11");
-        } else {
-            endgame_pan_desert(1, "nar_10");
-        }
+        // The Cathedral sets this flag when it falls while the Vats still stand.
+        const char* mutantEnding = game_get_global_var(GVAR_VATS_STATUS) ? "nar_10" : "nar_11";
+        endgame_pan_desert(1, mutantEnding);
 
         if (game_get_global_var(GVAR_NECROPOLIS_INVADED)) {
             fid = art_id(OBJ_TYPE_INTERFACE, 311, 0, 0, 0);
