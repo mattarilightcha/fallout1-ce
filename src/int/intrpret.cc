@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "game/game_vars.h"
+#include "game/map.h"
 #include "int/export.h"
 #include "int/intlib.h"
 #include "int/memdbg.h"
@@ -501,6 +503,13 @@ Program* allocateProgram(const char* path, int localVarCount)
     if (bytesRead == static_cast<size_t>(fileSize)) {
         fixStockAdytumDog(path, data, bytesRead);
         fixStockHostageNegotiation(path, data, bytesRead, localVarCount);
+        // Neil marks the report as heard before the player accepts the training.
+        // Offer it again until the original training procedure actually finishes.
+        if (matchesStockProgram(path, data, bytesRead, "neil", 6862, 0x7c2a4cb4u)
+            && map_follower_spy_enabled()) {
+            storeLong(GVAR_TRAIN_FOLLOWERS, data, 2678);
+            storeWord(0x80C5, data, 2682); // global_var
+        }
     }
 
     Program* program = (Program*)mymalloc(sizeof(Program), __FILE__, __LINE__); // ..\int\INTRPRET.C, 402

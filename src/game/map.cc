@@ -44,6 +44,7 @@
 
 namespace fallout {
 
+static void map_restore_follower_spy();
 static int map_age_dead_critters();
 static void map_match_map_number();
 static void map_display_draw(Rect* rect);
@@ -1072,6 +1073,7 @@ int map_load_file(DB_FILE* stream, const char* fileName)
         map_new_map();
         rc = -1;
     } else {
+        map_restore_follower_spy();
         obj_preload_art_cache(map_data.flags);
     }
 
@@ -1577,6 +1579,70 @@ int map_match_map_name(const char* name)
     }
 
     return -1;
+}
+
+bool map_follower_spy_enabled()
+{
+    dir_entry marker;
+    return db_dir_entry("restorations\\followers-spy.txt", &marker) == 0;
+}
+
+// The released Followers map omits two characters whose scripts and dialogue
+// still ship with the original game. Install them once in each saved library.
+static void map_restore_follower_spy()
+{
+    if (map_data.field_34 != MAP_LAFOLLWR || game_get_global_var(GVAR_FOLLOWERS_INVADED)
+        || game_get_global_var(GVAR_DESTROY_FOLLOWERS) == 2) return;
+
+    // The final reserved header word is serialized with this map's objects.
+    constexpr int signature = 0x46535000;
+    int& record = map_data.field_3C[43];
+    if ((record != 0 && (record & ~3) != signature) || record == (signature | 3)) return;
+
+    if (!map_follower_spy_enabled()) return;
+
+    const struct {
+        int script;
+        const char* name;
+        int pid;
+        int tile;
+        int bit;
+    } actors[] = {
+        { 265, "heather.int", 0x1000021, 16278, 1 }, // A citizen among the scholars.
+        { 270, "neil.int", 0x100001B, 18483, 2 }, // Guard captain near Nicole.
+    };
+
+    for (const auto& actor : actors) {
+        if (record & actor.bit) continue;
+        char name[COMPAT_MAX_PATH];
+        if (scr_list_str(actor.script, name, sizeof(name)) != 0 || compat_stricmp(name, actor.name) != 0) continue;
+        bool present = false;
+        for (Object* obj = obj_find_first(); obj != nullptr; obj = obj_find_next()) {
+            if (PID_TYPE(obj->pid) == OBJ_TYPE_CRITTER && obj->field_80 == actor.script) {
+                present = true;
+                break;
+            }
+        }
+        if (!present && !(actor.bit == 1 && game_get_global_var(GVAR_FIND_AGENT) >= 2)) {
+            int tile = actor.tile;
+            for (int direction = 0; obj_blocking_at(nullptr, tile, 0) != nullptr && direction < 6; ++direction) {
+                tile = tile_num_in_direction(actor.tile, direction, 1);
+            }
+            if (obj_blocking_at(nullptr, tile, 0) != nullptr) continue;
+            Object* obj;
+            if (obj_pid_new(&obj, actor.pid) != 0) continue;
+            if (obj->sid != -1) {
+                scr_remove(obj->sid);
+                obj->sid = -1;
+            }
+            if (obj_new_sid_inst(obj, SCRIPT_TYPE_CRITTER, actor.script) != 0
+                || obj_move_to_tile(obj, tile, 0, nullptr) != 0) {
+                obj_erase_object(obj, nullptr);
+                continue;
+            }
+        }
+        record |= signature | actor.bit;
+    }
 }
 
 // 0x475B70

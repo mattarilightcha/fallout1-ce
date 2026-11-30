@@ -84,6 +84,7 @@ extern int display_win;
 int iso_init();
 void iso_reset();
 void iso_exit();
+bool map_follower_spy_enabled();
 void map_init();
 void map_reset();
 void map_exit();
