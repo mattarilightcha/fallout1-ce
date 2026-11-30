@@ -425,6 +425,35 @@ void interpretFreeProgram(Program* program)
     myfree(program, __FILE__, __LINE__); // "..\int\INTRPRET.C", 377
 }
 
+// nettoge.com: the stock Adytum dog reuses Dogmeat's recruitment flag.
+// Keep its two reads and two writes in the dog's own saved local variable 0.
+// The stock script reserves four local variables and uses none of them.
+static void fixStockAdytumDog(const char* path, unsigned char* data, size_t size)
+{
+    if (size != 902) return;
+    char name[COMPAT_MAX_FNAME];
+    char ext[COMPAT_MAX_EXT];
+    compat_splitpath(path, NULL, NULL, name, ext);
+    if (compat_stricmp(name, "dog2") != 0 || compat_stricmp(ext, ".int") != 0) return;
+
+    unsigned int checksum = 2166136261u;
+    for (size_t index = 0; index < size; ++index) {
+        checksum = (checksum ^ data[index]) * 16777619u;
+    }
+    if (checksum != 0x96dba2b1u) return; // A different mod owns this script.
+
+    const int reads[] = { 424, 702 };
+    for (int offset : reads) {
+        storeLong(0, data, offset - 4); // variable number
+        storeWord(0x80C1, data, offset); // local_var
+    }
+    const int writes[] = { 756, 876 };
+    for (int offset : writes) {
+        storeLong(0, data, offset - 10); // variable before the value to assign
+        storeWord(0x80C2, data, offset); // set_local_var
+    }
+}
+
 // 0x45BA44
 Program* allocateProgram(const char* path)
 {
@@ -439,8 +468,11 @@ Program* allocateProgram(const char* path)
     int fileSize = db_filelength(stream);
     unsigned char* data = (unsigned char*)mymalloc(fileSize, __FILE__, __LINE__); // ..\int\INTRPRET.C, 398
 
-    db_fread(data, 1, fileSize, stream);
+    size_t bytesRead = db_fread(data, 1, fileSize, stream);
     db_fclose(stream);
+    if (bytesRead == static_cast<size_t>(fileSize)) {
+        fixStockAdytumDog(path, data, bytesRead);
+    }
 
     Program* program = (Program*)mymalloc(sizeof(Program), __FILE__, __LINE__); // ..\int\INTRPRET.C, 402
     memset(program, 0, sizeof(Program));

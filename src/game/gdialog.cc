@@ -1368,12 +1368,13 @@ static int gDialogProcess()
         }
 
         if (keyCode != -1) {
-            if (keyCode >= 1200 && keyCode <= 1250) {
+            if (keyCode >= 1200 && keyCode < 1200 + gdNumOptions) {
                 gDialogProcessHighlight(keyCode - 1200);
-            } else if (keyCode >= 1300 && keyCode <= 1330) {
+            } else if (keyCode >= 1300 && keyCode < 1300 + gdNumOptions) {
                 gDialogProcessUnHighlight(keyCode - 1300);
-            } else if (keyCode >= 48 && keyCode <= 57) {
-                int option = keyCode - 49;
+            } else if (keyCode >= KEY_1 && keyCode <= KEY_9) {
+                // nettoge.com: only numbered choices can advance the conversation.
+                int option = keyCode - KEY_1;
                 if (option < gdNumOptions) {
                     pageCount = 0;
                     pageIndex = 0;
@@ -1427,22 +1428,11 @@ static void gDialogProcessCleanup()
 // 0x43EF30
 static int gDialogProcessChoice(int a1)
 {
-    // FIXME: There is a buffer underread bug when `a1` is -1 (pressing 0 on the
-    // keyboard, see `gDialogProcess`). When it happens the game looks into unused
-    // continuation of `dialogBlock.replyText` (within 0x58F868-0x58FF70 range) which
-    // is initialized to 0 according to C spec. I was not able to replicate the
-    // same behaviour by extending dialogBlock.replyText to 2700 bytes or introduce
-    // new 1800 bytes buffer in between, at least not in debug builds. In order
-    // to preserve original behaviour this dummy dialog option entry is used.
-    //
-    // TODO: Recheck behaviour after introducing |GameDialogBlock|.
-    GameDialogOptionEntry dummy;
-    memset(&dummy, 0, sizeof(dummy));
-
+    // The input loop validated the selected option.
     mouse_hide();
     gDialogProcessCleanup();
 
-    GameDialogOptionEntry* dialogOptionEntry = a1 != -1 ? &(dialogBlock.options[a1]) : &dummy;
+    GameDialogOptionEntry* dialogOptionEntry = &(dialogBlock.options[a1]);
     if (dialogOptionEntry->messageListId == -4) {
         gdAddReviewOptionChosenStr(dialogOptionEntry->text);
     } else {
@@ -1465,8 +1455,7 @@ static int gDialogProcessChoice(int a1)
         v1 = 1;
         break;
     default:
-        // See 0x446907 in ecx but this branch should be unreachable. Due to the
-        // bug described above, this code is reachable.
+        // Unknown reaction from a dialogue script.
         v1 = GAME_DIALOG_REACTION_NEUTRAL;
         debug_printf("\nError: dialog: Empathy Perk: invalid reaction!");
         break;
@@ -1604,11 +1593,7 @@ static void reply_arrow_restore(int btn, int keyCode)
 // 0x43F1C8
 static void gDialogProcessHighlight(int index)
 {
-    // FIXME: See explanation in `gDialogProcessChoice`.
-    GameDialogOptionEntry dummy;
-    memset(&dummy, 0, sizeof(dummy));
-
-    GameDialogOptionEntry* dialogOptionEntry = index != -1 ? &(dialogBlock.options[index]) : &dummy;
+    GameDialogOptionEntry* dialogOptionEntry = &(dialogBlock.options[index]);
     if (dialogOptionEntry->btn == 0) {
         return;
     }

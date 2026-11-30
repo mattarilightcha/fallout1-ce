@@ -200,13 +200,24 @@ static unsigned int ntg_hash_text(const char* text)
 // mod added) come in English, and so do numbers whose English is not the one
 // the translation was made from (lines a mod changed or renumbered). The
 // hashes of the source lines are in text\<language>\<path>.src, written by
-// tools/mkmsg.py.
-static void ntg_merge_english(MessageList* messageList, const char* path, const char* language)
+// tools/mkmsg.py. A .alt file supplies a translation for a specific number and
+// English hash, including lines from files that only exist in a mod.
+static void ntg_merge_english(MessageList* messageList, const char* path, const char* language, bool translated)
 {
+    char alt_path[COMPAT_MAX_PATH];
+    snprintf(alt_path, sizeof(alt_path), "text\\%s\\%s.alt", language, path);
+    DB_FILE* alt = db_fopen(alt_path, "rt");
+    if (!translated && alt == NULL) {
+        return;
+    }
+
     char en_path[COMPAT_MAX_PATH];
     snprintf(en_path, sizeof(en_path), "text\\%s\\%s", ENGLISH, path);
     DB_FILE* en = db_fopen(en_path, "rt");
     if (en == NULL) {
+        if (alt != NULL) {
+            db_fclose(alt);
+        }
         return;
     }
 
@@ -234,11 +245,29 @@ static void ntg_merge_english(MessageList* messageList, const char* path, const 
     std::map<int, std::pair<std::string, std::string>> lines;
     char* num = (char*)mem_malloc(MESSAGE_LIST_ITEM_FIELD_MAX_SIZE * 3);
     if (num == NULL) {
+        if (alt != NULL) {
+            db_fclose(alt);
+        }
         db_fclose(en);
         return;
     }
     char* audio = num + MESSAGE_LIST_ITEM_FIELD_MAX_SIZE;
     char* text = audio + MESSAGE_LIST_ITEM_FIELD_MAX_SIZE;
+    std::map<std::pair<int, unsigned int>, std::string> variants;
+    if (alt != NULL) {
+        while (message_load_field(alt, num) == 0
+            && message_load_field(alt, audio) == 0
+            && message_load_field(alt, text) == 0) {
+            int n;
+            if (message_parse_number(&n, num)
+                && strlen(audio) == 8
+                && strspn(audio, "0123456789abcdefABCDEF") == 8) {
+                auto hash = static_cast<unsigned int>(strtoul(audio, NULL, 16));
+                variants[std::make_pair(n, hash)] = text;
+            }
+        }
+        db_fclose(alt);
+    }
     while (message_load_field(en, num) == 0) {
         if (message_load_field(en, audio) != 0 || message_load_field(en, text) != 0) {
             break;
@@ -253,20 +282,30 @@ static void ntg_merge_english(MessageList* messageList, const char* path, const 
 
     int added = 0;
     int changed = 0;
-    for (auto& it : lines) {
+    int localized = 0;
+    for (const auto& it : lines) {
+        const auto hash = ntg_hash_text(it.second.second.c_str());
+        const auto variant = variants.find(std::make_pair(it.first, hash));
+        const bool matchesVariant = variant != variants.end();
         int index;
         bool have = message_find(messageList, it.first, &index);
-        if (have) {
-            auto h = src.find(it.first);
-            char hex[16];
-            snprintf(hex, sizeof(hex), " %08x ", ntg_hash_text(it.second.second.c_str()));
-            if (h == src.end() || h->second.find(hex) != std::string::npos) {
-                continue;
+        if (!matchesVariant) {
+            if (!translated) {
+                continue; // The English message is already in the list.
+            }
+            if (have) {
+                auto h = src.find(it.first);
+                char hex[16];
+                snprintf(hex, sizeof(hex), " %08x ", hash);
+                if (h == src.end() || h->second.find(hex) != std::string::npos) {
+                    continue;
+                }
             }
         }
         strncpy(audio, it.second.first.c_str(), MESSAGE_LIST_ITEM_FIELD_MAX_SIZE - 1);
         audio[MESSAGE_LIST_ITEM_FIELD_MAX_SIZE - 1] = '\0';
-        strncpy(text, it.second.second.c_str(), MESSAGE_LIST_ITEM_FIELD_MAX_SIZE - 1);
+        const std::string& selectedText = matchesVariant ? variant->second : it.second.second;
+        strncpy(text, selectedText.c_str(), MESSAGE_LIST_ITEM_FIELD_MAX_SIZE - 1);
         text[MESSAGE_LIST_ITEM_FIELD_MAX_SIZE - 1] = '\0';
         MessageListItem entry;
         entry.num = it.first;
@@ -275,7 +314,10 @@ static void ntg_merge_english(MessageList* messageList, const char* path, const 
         if (!message_add(messageList, &entry)) {
             break;
         }
-        if (have) {
+        if (matchesVariant) {
+            localized++;
+            ntg_log(NTG_LOG_TRACE, "msg", "%s %d: matched mod translation", path, it.first);
+        } else if (have) {
             changed++;
             ntg_log(NTG_LOG_TRACE, "msg", "%s %d: changed by a mod, shown in English", path, it.first);
         } else {
@@ -285,6 +327,9 @@ static void ntg_merge_english(MessageList* messageList, const char* path, const 
     }
     mem_free(num);
 
+    if (localized != 0) {
+        ntg_log(NTG_LOG_INFO, "msg", "%s: %d mod translations applied", path, localized);
+    }
     if (added != 0 || changed != 0) {
         ntg_log(NTG_LOG_INFO, "msg", "%s: %d lines added and %d lines changed by a mod, shown in English",
             path, added, changed);
@@ -388,9 +433,9 @@ err:
 
     db_fclose(file_ptr);
 
-    // nettoge.com: lines a mod added or changed come in English
-    if (success && compat_stricmp(language, ENGLISH) != 0 && translated) {
-        ntg_merge_english(messageList, path, language);
+    // nettoge.com: apply matching mod translations, then fall back to English.
+    if (success && compat_stricmp(language, ENGLISH) != 0) {
+        ntg_merge_english(messageList, path, language, translated);
     }
 
     return success;
