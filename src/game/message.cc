@@ -297,7 +297,10 @@ static void ntg_merge_english(MessageList* messageList, const char* path, const 
                 auto h = src.find(it.first);
                 char hex[16];
                 snprintf(hex, sizeof(hex), " %08x ", hash);
-                if (h == src.end() || h->second.find(hex) != std::string::npos) {
+                // Empty source lines can be absent from the hash index. If a mod
+                // fills one in, the empty localized row has no translation to keep.
+                bool emptyTranslation = messageList->entries[index].text[0] == '\0' && !it.second.second.empty();
+                if (h == src.end() ? !emptyTranslation : h->second.find(hex) != std::string::npos) {
                     continue;
                 }
             }
