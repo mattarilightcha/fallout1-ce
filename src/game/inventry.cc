@@ -2480,16 +2480,7 @@ Object* inven_worn(Object* critter)
 // 0x4651A8
 int inven_pid_is_carried(Object* obj, int pid)
 {
-    Inventory* inventory = &(obj->data.inventory);
-
-    for (int index = 0; index < inventory->length; index++) {
-        InventoryItem* inventoryItem = &(inventory->items[index]);
-        if (inventoryItem->item->pid == pid) {
-            return 1;
-        }
-    }
-
-    return 0;
+    return inven_pid_is_carried_ptr(obj, pid) != nullptr;
 }
 
 // 0x4651A8
@@ -2504,7 +2495,17 @@ Object* inven_pid_is_carried_ptr(Object* obj, int pid)
         }
     }
 
-    return NULL;
+    // Prefer a loose item over an identical one packed away for later.
+    for (int index = 0; index < inventory->length; index++) {
+        Object* item = inventory->items[index].item;
+        if (item->data.inventory.length > 0 && item_get_type(item) == ITEM_TYPE_CONTAINER) {
+            Object* found = inven_pid_is_carried_ptr(item, pid);
+            if (found != nullptr) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
 }
 
 // 0x465208
@@ -2515,8 +2516,12 @@ int inven_pid_quantity_carried(Object* object, int pid)
     Inventory* inventory = &(object->data.inventory);
     for (int index = 0; index < inventory->length; index++) {
         InventoryItem* inventoryItem = &(inventory->items[index]);
-        if (inventoryItem->item->pid == pid) {
+        Object* item = inventoryItem->item;
+        if (item->pid == pid) {
             quantity += inventoryItem->quantity;
+        }
+        if (item->data.inventory.length > 0 && item_get_type(item) == ITEM_TYPE_CONTAINER) {
+            quantity += inven_pid_quantity_carried(item, pid);
         }
     }
 

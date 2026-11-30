@@ -37,6 +37,7 @@
 #include "game/trait.h"
 #include "game/worldmap.h"
 #include "int/dialog.h"
+#include "platform_compat.h"
 #include "plib/color/color.h"
 #include "plib/gnw/debug.h"
 #include "plib/gnw/input.h"
@@ -1008,8 +1009,16 @@ static void op_set_critter_stat(Program* program)
     int result = 0;
     if (object != NULL) {
         if (object == obj_dude) {
-            int currentValue = stat_get_base(object, stat);
-            stat_set_base(object, stat, currentValue + value);
+            // MacRae's lesson requests increments to two derived stats. The
+            // base setter rejects those; bonuses persist across recalculation.
+            bool lesson = (stat == STAT_MELEE_DAMAGE && value == 1)
+                || (stat == STAT_DAMAGE_RESISTANCE && value == 5);
+            if (lesson && compat_stricmp(program->name, "scripts\\macrae.int") == 0) {
+                stat_set_bonus(object, stat, stat_get_bonus(object, stat) + value);
+            } else {
+                int currentValue = stat_get_base(object, stat);
+                stat_set_base(object, stat, currentValue + value);
+            }
         } else {
             dbg_error(program, "set_critter_stat", SCRIPT_ERROR_FOLLOWS);
             debug_printf(" Can't modify anyone except obj_dude!");
