@@ -112,7 +112,7 @@ char* map_file_path(char* name);
 void map_new_map();
 int map_load(char* fileName);
 int map_load_idx(int map_index);
-int map_load_file(DB_FILE* stream);
+int map_load_file(DB_FILE* stream, const char* fileName = nullptr);
 int map_load_in_game(char* fileName);
 int map_leave_map(MapTransition* transition);
 int map_check_state();

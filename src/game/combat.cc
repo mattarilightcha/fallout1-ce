@@ -3590,6 +3590,38 @@ static void set_new_results(Object* critter, int flags)
     }
 }
 
+// The original critter class also selects the critical-hit table. Correct
+// the character sheet tally at the point of awarding a kill only.
+static int killTypeForStatistics(Object* target)
+{
+    int type = critter_kill_count_type(target);
+    if (type != KILL_TYPE_MAN) {
+        return type;
+    }
+
+    switch (target->pid) {
+    case 0x1000133: { // Deathclaw egg
+        Proto* proto;
+        if (proto_ptr(target->pid, &proto) == 0
+            && proto->messageId == 30700 && proto->fid == 0x100003A) {
+            return KILL_TYPE_DEATH_CLAW;
+        }
+        break;
+    }
+    case 0x100000F: // Combat Armor Female
+    case 0x1000080: // Mathia
+    case 0x1000092: // Laura
+    case 0x1000095: // Vree
+    case 0x100009C: // Jain
+        if (stat_level(target, STAT_GENDER) == GENDER_FEMALE) {
+            return KILL_TYPE_WOMAN;
+        }
+        break;
+    }
+
+    return type;
+}
+
 // 0x422734
 static void damage_object(Object* obj, int damage, bool animated, bool a4)
 {
@@ -3636,7 +3668,7 @@ static void damage_object(Object* obj, int damage, bool animated, bool a4)
 
                 if (!scriptOverrides) {
                     combat_exps += critter_kill_exps(obj);
-                    critter_kill_count_inc(critter_kill_count_type(obj));
+                    critter_kill_count_inc(killTypeForStatistics(obj));
                 }
             }
         }

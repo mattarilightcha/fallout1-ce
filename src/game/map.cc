@@ -888,7 +888,7 @@ int map_load(char* file_name)
         file_path = map_file_path(file_name);
         stream = db_fopen(file_path, "rb");
         if (stream != NULL) {
-            rc = map_load_file(stream);
+            rc = map_load_file(stream, file_name);
             db_fclose(stream);
         }
 
@@ -928,7 +928,7 @@ int map_load_idx(int map)
 }
 
 // 0x47471C
-int map_load_file(DB_FILE* stream)
+int map_load_file(DB_FILE* stream, const char* fileName)
 {
     int rc = 0;
     const char* error;
@@ -1003,6 +1003,15 @@ int map_load_file(DB_FILE* stream)
         obj_move_to_tile(obj_dude, tile_center_tile, map_elevation, NULL);
         obj_set_rotation(obj_dude, map_data.enteringRotation, NULL);
         map_match_map_number();
+        // Some maps were released under a different name from their internal
+        // header (e.g. Irwin's farm). Recover the registered map and GAM file.
+        if (map_data.field_34 == -1 && fileName != nullptr && strlen(fileName) < sizeof(map_data.name)) {
+            int index = map_match_map_name(fileName);
+            if (index >= 0) {
+                map_data.field_34 = index;
+                map_get_name_idx(map_data.name, index);
+            }
+        }
 
         if ((map_data.flags & 1) == 0) {
             char path[COMPAT_MAX_PATH];

@@ -1982,9 +1982,19 @@ static void DrawInfoBox(int a1)
             int v2 = text_height();
             text_to_buf(lsgbuf + LS_WINDOW_WIDTH * (256 + v2) + 397, str, LS_WINDOW_WIDTH, LS_WINDOW_WIDTH, color);
 
-            const char* v22 = map_get_elev_idx(ptr->map, ptr->elevation);
-            const char* v9 = map_get_short_name(ptr->map);
-            snprintf(str, sizeof(str), "%s %s", v9, v22);
+            int map = ptr->map;
+            if (map < 0 || map >= MAP_COUNT) {
+                // Older saves can still identify an unrecognized header by its filename.
+                if (memchr(ptr->fileName, '\0', sizeof(ptr->fileName)) != nullptr) {
+                    map = map_match_map_name(ptr->fileName);
+                }
+            }
+            if (map >= 0 && map < MAP_COUNT) {
+                const char* floor = map_get_elev_idx(map, ptr->elevation);
+                snprintf(str, sizeof(str), "%s %s", map_get_short_name(map), floor != nullptr ? floor : "");
+            } else {
+                snprintf(str, sizeof(str), "%.*s", static_cast<int>(sizeof(ptr->fileName)), ptr->fileName);
+            }
 
             int y = v2 + 3 + v2 + 256;
             short beginnings[WORD_WRAP_MAX_COUNT];
